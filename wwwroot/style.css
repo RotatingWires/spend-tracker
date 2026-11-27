@@ -777,7 +777,11 @@ button.calendar-day:active {
 .auto-backup-status { margin-top: 4px; font-weight: 700; white-space: pre-line; overflow-wrap: anywhere; }
 .auto-backup-error { color: var(--error); font-weight: 700; }
 .auto-backup-error:empty { display: none; }
+/* Title, footer line, and spacing as in NewsReview's Automatic Backups, so the dialog looks the same in every app. */
+#autoBackupDialog .dialog-title { font-size: 15px; }
+#autoBackupDialog .dialog-buttons { gap: 8px; padding: 10px 12px; border-top: 1px solid var(--shadow); }
 #autoBackupDialog .retro-select {
+  min-width: 0;
   padding: 2px 2px 2px 7px;
   align-items: stretch;
   background: var(--surface);

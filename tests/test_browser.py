@@ -286,6 +286,12 @@ class BrowserTests(unittest.TestCase):
         page.get_by_role("menuitemradio", name="Every week").click()
         page.locator("#autoBackupDay .retro-select").click()
         page.get_by_role("menuitemradio", name="Friday").click()
+        # Frequency, Day, and Time share one row without overlapping, as in TaskList and NewsReview.
+        frequency_box = page.locator("#autoBackupFrequency .retro-select").bounding_box()
+        day_box = page.locator("#autoBackupDay .retro-select").bounding_box()
+        time_box = page.locator("#autoBackupTime").bounding_box()
+        self.assertLessEqual(frequency_box["x"] + frequency_box["width"], day_box["x"])
+        self.assertLessEqual(day_box["x"] + day_box["width"], time_box["x"])
         page.check("#autoBackupEnabled")
         page.click("#autoBackupSave")
         expect(page.locator("#autoBackupError")).to_contain_text("Enter the folder")

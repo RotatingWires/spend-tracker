@@ -1,7 +1,7 @@
 > [!WARNING]
 > This project is fully vibecoded, probably inefficient, but it does what I wanted lol
 
-# SpendTracker v1.6.1
+# SpendTracker v1.6.2
 
 SpendTracker is a self-hosted, single-user spending tracker. It replaces a spreadsheet of purchases with a small web app: a ledger for any time frame, a calendar, a ledger of what other people owe you, collections you put on purchases, an edit history, and statistics.
 
@@ -872,7 +872,11 @@ GitHub Actions (`.github/workflows/tests.yml`) builds SpendTracker and runs ever
 
 ## Release notes
 
-Current release: **v1.6.1**.
+Current release: **v1.6.2**.
+
+### v1.6.2
+
+- The Automatic Backups dialog looks like NewsReview's: Frequency, Day, and Time no longer overlap in SpendTracker when Every week is chosen, and TaskList and SpendTracker use NewsReview's title size, the line above the buttons, and its lighter explanation text.
 
 ### v1.6.1
 
