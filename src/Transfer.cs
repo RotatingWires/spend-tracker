@@ -15,6 +15,7 @@ static class Transfer
     const long MaxDatabaseBytes = 1024L * 1024 * 1024;
     const int MaxManifestBytes = 64 * 1024;
     const string Format = "spendtracker-backup";
+    public const string FilePrefix = "spendtracker-backup-";
     const int FormatVersion = 1;
     const string DatabaseEntry = "spendtracker.db";
     const string LegacyDatabaseEntry = "spend-tracker.db"; // Backups before v1.2.18

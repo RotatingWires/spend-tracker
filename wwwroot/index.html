@@ -33,6 +33,7 @@
             <button type="button" id="selectModeButton" role="menuitemcheckbox" aria-checked="false"><span class="menu-check" aria-hidden="true"></span><span class="menu-label">Select...</span></button>
             <div class="menu-separator" role="separator"></div>
             <button type="button" id="transferMenuItem" role="menuitem"><span></span><span class="menu-label">Import/Export...</span></button>
+            <button type="button" id="autoBackupMenuItem" role="menuitem"><span></span><span class="menu-label">Automatic Backups...</span></button>
             <button type="button" id="shortcutMenuItem" role="menuitem"><span></span><span class="menu-label">iPhone Shortcut...</span></button>
             <div class="menu-separator" role="separator"></div>
             <button type="button" id="highlightRowsButton" role="menuitemcheckbox" aria-checked="true"><span class="menu-check" aria-hidden="true"></span><span class="menu-label">Highlight rows on hover</span></button>
@@ -386,6 +387,31 @@
     </form>
   </dialog>
 
+  <dialog id="autoBackupDialog" class="retro-dialog transfer-dialog" aria-labelledby="autoBackupTitle">
+    <form method="dialog" class="dialog-window" id="autoBackupForm">
+      <div class="dialog-title" id="autoBackupTitle">Automatic Backups</div>
+      <div class="dialog-body">
+        <label class="control-row auto-backup-on"><input type="checkbox" id="autoBackupEnabled" class="retro-check"> Save a backup automatically</label>
+        <div class="form-grid">
+          <span class="form-label" id="autoBackupFrequencyLabel">Frequency</span>
+          <div id="autoBackupFrequency" aria-labelledby="autoBackupFrequencyLabel"></div>
+          <span class="form-label" id="autoBackupDayLabel">Day</span>
+          <div id="autoBackupDay" aria-labelledby="autoBackupDayLabel"></div>
+          <label for="autoBackupTime" id="autoBackupTimeLabel">Time</label>
+          <div><input id="autoBackupTime" class="retro-input" type="time" required></div>
+          <label for="autoBackupFolder">Folder on the server</label>
+          <div><input id="autoBackupFolder" class="retro-input" type="text" maxlength="1000" autocomplete="off" spellcheck="false" placeholder="D:\Backups\SpendTracker"></div>
+          <label for="autoBackupKeep">Backups to keep</label>
+          <div><input id="autoBackupKeep" class="retro-input" type="number" min="0" max="1000" step="1" required> <span class="form-hint">0 keeps all</span></div>
+        </div>
+        <p id="autoBackupStatus" class="auto-backup-status" aria-live="polite"></p>
+        <p id="autoBackupError" class="form-error" role="alert"></p>
+        <p class="form-hint">Each backup is the same ZIP as Download Backup, named spendtracker-backup-YYYYMMDD-HHMMSS.zip, with a plain database any SpendTracker can restore, so keep the folder private. The folder is on the computer running SpendTracker; a network share works when SpendTracker's account can write to it. Times use the server's clock<span id="autoBackupTimeZone"></span>. Only the newest backups are kept: older files with that name pattern are deleted, and other files in the folder are left alone. A backup missed while SpendTracker was stopped is made when it starts again.</p>
+      </div>
+      <div class="dialog-buttons"><button type="button" id="autoBackupRun">Back Up Now</button><span class="spacer"></span><button type="button" id="autoBackupCancel" data-close="autoBackupDialog">Cancel</button><button type="submit" id="autoBackupSave">Save</button></div>
+    </form>
+  </dialog>
+
   <dialog id="shortcutDialog" class="retro-dialog transfer-dialog" aria-labelledby="shortcutTitle">
     <form method="dialog" class="dialog-window">
       <div class="dialog-title" id="shortcutTitle">iPhone Shortcut</div>
@@ -442,7 +468,7 @@
       <div class="dialog-body">
         <p>A self-hosted spending tracker. Every number comes from entries you recorded; nothing is guessed or categorized for you.</p>
         <p>Record <strong>purchases</strong> (split between people, or as gifts), <strong>refunds</strong> linked to the purchase they return, and <strong>paybacks</strong> from people who owe you. Paybacks never change net spent. Tags, collections, and merchants are labels you add on their tabs; Stats breaks spending down by them.</p>
-        <p><strong>Tips:</strong> click a row to edit it, and use File > Select... to change several at once. File > Import/Export... backs up everything but your password. File > iPhone Shortcut... lets an iPhone add purchases. MANUAL.md has the full guide.</p>
+        <p><strong>Tips:</strong> click a row to edit it, and use File > Select... to change several at once. File > Import/Export... backs up everything but your password, and File > Automatic Backups... saves a backup on a schedule. File > iPhone Shortcut... lets an iPhone add purchases. MANUAL.md has the full guide.</p>
         <div>about.lehighradio.com<br><span id="aboutVersion">SpendTracker</span></div>
       </div>
       <div class="dialog-buttons"><button type="button" data-close="aboutDialog">OK</button></div>
@@ -462,6 +488,7 @@
   <script type="module" src="/scopes.js"></script>
   <script type="module" src="/fresh-start.js"></script>
   <script type="module" src="/shortcut.js"></script>
+  <script type="module" src="/auto-backup.js"></script>
   <script type="module" src="/ui.js"></script>
 </body>
 </html>

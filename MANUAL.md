@@ -1,7 +1,7 @@
 > [!WARNING]
 > This project is fully vibecoded, probably inefficient, but it does what I wanted lol
 
-# SpendTracker v1.5.3
+# SpendTracker v1.6.0
 
 SpendTracker is a self-hosted, single-user spending tracker. It replaces a spreadsheet of purchases with a small web app: a ledger for any time frame, a calendar, a ledger of what other people owe you, collections you put on purchases, an edit history, and statistics.
 
@@ -60,6 +60,7 @@ src/
   Store.cs              SQLite schema, validation rules, history, and restoring rows
   FreshStart.cs         File > Fresh Start...: counts, clearing chosen data, and compaction (like TaskList's and NewsReview's)
   Transfer.cs           backup ZIP creation and restore verification
+  AutoBackup.cs         File > Automatic Backups...: schedule, saving ZIPs to a server folder, keeping the newest (the same in TaskList, NewsReview, and SpendTracker)
   ShortcutEntries.cs    entries sent by the iPhone Shortcut, and matching their merchants by name or alias
   ShortcutKey.cs        the iPhone Shortcut's key: created, replaced, turned off, and checked
   SingleFileLogger.cs   capped logs/console.log writer
@@ -86,6 +87,7 @@ wwwroot/
   summaries.js          Payment Methods, Tags, Collections, and Merchants tabs: totals and actions per item
   fresh-start.js        File > Fresh Start... dialog
   shortcut.js           File > iPhone Shortcut... dialog
+  auto-backup.js        File > Automatic Backups... dialog
   history.js            history log rendering
   manage.js             add, rename, archive, and delete payment methods, people, tags, collections, and merchants; merchant aliases
   bulk.js               selection mode and bulk actions in the ledger
@@ -102,6 +104,7 @@ tests/
   server.py             starts a real server on a temporary data folder
   test_api.py           API, validation, history, backup/restore, Fresh start, merchant alias, and iPhone Shortcut tests
   test_sign_in.py       setup, login, logout, and the password file (the same file in TaskList and TaskList Stats)
+  test_auto_backup.py   File > Automatic Backups... against a real server (the same file in TaskList)
   test_browser.py       optional Playwright browser tests
 ```
 
@@ -349,7 +352,7 @@ Every create, edit, delete, and restore, newest first, with the item and the cha
 
 ### Menus
 
-- **File:** New Transaction..., Refresh (loads everything from the server again, for changes made on another device, or for entries the iPhone Shortcut added), Select..., Import/Export..., iPhone Shortcut... (see [iPhone Shortcut](#iphone-shortcut)), Highlight rows on hover, Log Out, and Fresh Start... at the bottom.
+- **File:** New Transaction..., Refresh (loads everything from the server again, for changes made on another device, or for entries the iPhone Shortcut added), Select..., Import/Export..., Automatic Backups... (see [Automatic backups](#automatic-backups)), iPhone Shortcut... (see [iPhone Shortcut](#iphone-shortcut)), Highlight rows on hover, Log Out, and Fresh Start... at the bottom.
 - **View:** switch tabs, **Show Archived**, choose the Light or Dark theme, and **Use Retro Font**. These are saved in this browser.
 
 **View > Use Retro Font** switches the whole app, including the login page and chart labels, to Good Old DOS, an open-source DOS-style bitmap font bundled in `wwwroot/fonts`, so the interface looks the same on Windows, Linux, macOS, Android, and iOS without installing fonts. It is off by default and saved per browser, separately for each app.
@@ -442,6 +445,7 @@ data/
   database.key         Windows only: the database key, protected with machine-scope DPAPI
   auth.json             salted password hash, created at first-run setup
   shortcut-key.json     SHA-256 hash of the iPhone Shortcut's key, while the Shortcut is turned on
+  auto-backup.json      automatic backup schedule, folder, and last result
   keys/                 sign-in cookie keys, encrypted (DPAPI on Windows, a systemd credential on Linux)
   backups/              recovery copies written automatically before each restore, encrypted like the database (File > Fresh Start can remove them)
 logs/
@@ -458,6 +462,24 @@ logs/
 - `manifest.json`: format `spendtracker-backup` version 1, the app version, the database schema version, the export time, the database's SHA-256 checksum, and its row count per table.
 
 It never contains `auth.json`, the password hash, or the iPhone Shortcut's key. Treat it like your bank statements.
+
+### Automatic backups
+
+**File > Automatic Backups...**, right after Import/Export..., saves the same ZIP as Download Backup, under the same `spendtracker-backup-YYYYMMDD-HHMMSS.zip` name, to a folder on the computer running SpendTracker. TaskList and NewsReview have the same dialog.
+
+| Setting | Meaning |
+| --- | --- |
+| Save a backup automatically | Turns the schedule on or off. Back Up Now works either way. |
+| Frequency | Every hour, every day, or every week. Every week also asks for the day. |
+| Time | When the backup runs, on the server's clock (the dialog names its time zone). Every hour uses only the minutes: 02:15 means a quarter past each hour. |
+| Folder on the server | A full path such as `D:\Backups\SpendTracker`, `\\nas\backups\SpendTracker`, or `/srv/backups/spendtracker`. SpendTracker creates it if needed. A network share works when the account SpendTracker runs as can write to it. |
+| Backups to keep | After each backup, all but this many of the newest `spendtracker-backup-YYYYMMDD-HHMMSS.zip` files in the folder are deleted. 0 keeps every one. Files with any other name are never touched. |
+
+**Save** checks that SpendTracker can write to the folder, and refuses with the reason if it cannot, so a wrong path shows up now rather than at the first scheduled backup. **Back Up Now** saves the settings shown and makes a backup straight away, which is a quick way to test them. Below the settings the dialog shows the last backup's file and time, the next scheduled time, and the last error, if any.
+
+A backup is written under a temporary `.partial` name and renamed when complete, so the folder never holds a half-written ZIP under a real name. If SpendTracker was stopped when a backup was due, it makes one as soon as it starts again, then carries on with the schedule. A failed backup is logged to `logs/console.log` and shown in the dialog, and the next try is at the next scheduled time.
+
+Like Download Backup, the database in these ZIPs is **not encrypted**, even when the live database is, so any SpendTracker can restore it. Choose a folder only you can read. The settings and the last result are kept in `data/auto-backup.json`; backups never include it, so restoring a backup on another computer does not start saving into this computer's folder.
 
 ### Restore Backup
 
@@ -728,6 +750,9 @@ All endpoints are under `/api`, use JSON, and require a session except `auth/sta
 | `POST /api/shortcut/entries` | the Shortcut's queue (see [What the Shortcut sends](#what-the-shortcut-sends)) with `Authorization: Bearer <key>` and no session; returns `saved`, `duplicates`, `rejected` (`[{ entry, id, error }]`), and `message`, or 401 with `{ error }` for a missing or wrong key |
 | `GET /api/history?limit=&beforeId=` | newest-first history page (`limit` 1–500, default 200) and `hasMore` |
 | `GET /api/backup` | download a backup ZIP |
+| `GET /api/auto-backup` | the automatic backup settings and last result: `enabled`, `frequency` (`hourly`, `daily`, or `weekly`), `time` (`HH:MM`), `day` (0 Sunday to 6 Saturday), `folder`, `keep`, `lastAttemptAt`, `lastSuccessAt`, `lastFile`, `lastError`, `nextRunAt` (null while off), and the server's `timeZone` |
+| `PUT /api/auto-backup` | `{ enabled, frequency, time, day, folder, keep }`, all required, `keep` 0 to 1000; checks the folder is a full path the server can write to, saves, and returns the same object as GET |
+| `POST /api/auto-backup/run` | make a backup in the saved folder now; returns the same object as GET, or 500 with `{ error }` when it cannot be saved |
 | `POST /api/restore` | restore a backup ZIP (raw body with `Content-Type: application/zip`, up to 256 MiB) |
 | `GET /api/fresh-start` | what Fresh start could clear: `archivedEntries` (removable), `allArchivedEntries`, `entries`, `unusedLabels`, `historyEntries`, `recoveryBackups`, `recoveryBackupBytes`, `databaseBytes` |
 | `POST /api/fresh-start` | `{ confirmation: "RESET SELECTED", selections }`, where `selections` maps any of `archivedEntries`, `allEntries`, `unusedLabels`, `history`, `recoveryBackups` to true or false, at least one true; clears them, compacts the database, and returns `removedEntries`, `keptArchivedEntries`, `removedLabels`, `removedHistory`, `removedBackups`, `freedBytes`, `compacted`, and `warning` (null unless compaction or a backup deletion failed) |
@@ -759,7 +784,7 @@ Amounts are integer cents. Dates are `YYYY-MM-DD` calendar dates with no time zo
 ## Security and privacy
 
 - **Network exposure:** loopback by default. Expose it to a LAN only deliberately with `--urls`, behind a firewall. Use HTTPS (for example a private reverse proxy) across untrusted networks; plain HTTP does not protect passwords, cookies, or data in transit.
-- **At rest:** with a database key, `data/spendtracker.db` and the recovery backups in `data/backups/` are encrypted (ChaCha20-Poly1305; see [Encrypted database on Linux](#encrypted-database-on-linux)); without one they are not. Downloaded backups and CSV exports are never encrypted. Protect the `data/` folder, downloaded backups, and CSV exports with filesystem permissions.
+- **At rest:** with a database key, `data/spendtracker.db` and the recovery backups in `data/backups/` are encrypted (ChaCha20-Poly1305; see [Encrypted database on Linux](#encrypted-database-on-linux)); without one they are not. Downloaded and automatic backups and CSV exports are never encrypted. Protect the `data/` folder, the automatic backup folder, downloaded backups, and CSV exports with filesystem permissions. Anyone signed in can choose the automatic backup folder; SpendTracker only ever writes and deletes `spendtracker-backup-YYYYMMDD-HHMMSS.zip` files (and its own `.partial` and write-test files) there.
 - **Least privilege:** the account running SpendTracker needs read access to the project files and write access to `data/` and `logs/` only.
 - **No outbound traffic:** SpendTracker does not contact any external service. It keeps no offline copy of its pages; without a connection the browser shows its own offline page, which makes a connection problem obvious instead of opening a stale app that cannot reach its data. It can still be added to a phone's home screen from the web manifest. `sw.js` only removes the service worker and cache that releases before v1.2.23 installed.
 - **iPhone Shortcut key:** only its SHA-256 hash is stored, and it can only add entries. Anyone with the key can add purchases, so replace it (File > iPhone Shortcut... > Replace Key) if the phone is lost. Over plain HTTP the key crosses the network unencrypted, so use it over your LAN or VPN, or HTTPS.
@@ -808,6 +833,10 @@ The credential is not the one the database was encrypted with, for example after
 
 Nothing was changed; the message names the problem. Only files saved with **File > Import/Export... > Download Backup** (or the automatic `data/backups/` copies) can be restored.
 
+### Automatic backups say "cannot write" or fail
+
+SpendTracker saves backups as the account it runs as, not the account you sign in to the browser with. A Task Scheduler task or service account may not be able to reach a mapped drive letter (mapped drives belong to one sign-in) or a network share. Use the share's full `\\server\share\folder` path and give that account write access, then choose **Back Up Now** to test. The last error is shown in the dialog and logged in `logs/console.log`.
+
 ### The iPhone Shortcut does not add entries
 
 - iOS says it could not connect: the phone cannot reach SpendTracker. The entries stay in the queue; run **Send to SpendTracker** again once you are on your network or VPN.
@@ -829,7 +858,7 @@ dotnet build
 python3 -m unittest discover -s tests
 ```
 
-`tests/server.py` (the same file in TaskList, TaskList Stats, and SpendTracker) builds the app and starts the real server on a temporary data folder; `tests/test_sign_in.py` (also the same in all three) checks first-run setup, login, logout, and the saved password file. `test_api.py` builds the project and starts real servers on temporary data folders, covering authentication, strict request validation, refund/payback rules, split purchases and per-share refunds and paybacks, edits that would break links, tag archiving, archiving and deletion rules, tag deletion, merchants, per-person/tag/merchant numbering, archived transactions, restores that fill in missing numbers, collections as labels, history, Fresh start (confirmation, archived entries kept while an active entry links to them, every entry and unused labels keeping Me and one payment method, history and recovery-backup removal, and compaction), merchant aliases (normalizing, one merchant per alias, history, and Fresh start keeping aliased merchants), the iPhone Shortcut (its key needed, replaced, turned off, and good for nothing else; entries matched by name or alias as whole words, Wallet-style amounts, per-entry refusals with reasons, damaged queues, and nothing added twice when a queue is sent again, even after a delete or a restore), schema 7 databases and backups, and backup ZIP round trips plus 39 kinds of rejected restore (damaged ZIPs, the wrong content type, wrong manifests, older or newer schemas, checksum or count mismatches, triggers, views, extra tables or columns, and rows that break app rules, including numbers for scopes an entry is not in and invalid aliases), each leaving data unchanged. It uses only the Python standard library.
+`tests/server.py` (the same file in TaskList, TaskList Stats, and SpendTracker) builds the app and starts the real server on a temporary data folder; `tests/test_sign_in.py` (also the same in all three) checks first-run setup, login, logout, and the saved password file. `test_api.py` builds the project and starts real servers on temporary data folders, covering authentication, strict request validation, refund/payback rules, split purchases and per-share refunds and paybacks, edits that would break links, tag archiving, archiving and deletion rules, tag deletion, merchants, per-person/tag/merchant numbering, archived transactions, restores that fill in missing numbers, collections as labels, history, Fresh start (confirmation, archived entries kept while an active entry links to them, every entry and unused labels keeping Me and one payment method, history and recovery-backup removal, and compaction), merchant aliases (normalizing, one merchant per alias, history, and Fresh start keeping aliased merchants), the iPhone Shortcut (its key needed, replaced, turned off, and good for nothing else; entries matched by name or alias as whole words, Wallet-style amounts, per-entry refusals with reasons, damaged queues, and nothing added twice when a queue is sent again, even after a delete or a restore), schema 7 databases and backups, and backup ZIP round trips plus 39 kinds of rejected restore (damaged ZIPs, the wrong content type, wrong manifests, older or newer schemas, checksum or count mismatches, triggers, views, extra tables or columns, and rows that break app rules, including numbers for scopes an entry is not in and invalid aliases), each leaving data unchanged. It uses only the Python standard library. `test_auto_backup.py` (the same file in TaskList) checks Automatic Backups: refused settings, Back Up Now writing the Download Backup ZIP and keeping only the newest, a missing folder, a backup missed while stopped, and the shared file name.
 
 Optional browser tests use Playwright with Firefox (`pip install playwright` and `playwright install firefox`):
 
@@ -837,13 +866,18 @@ Optional browser tests use Playwright with Firefox (`pip install playwright` and
 python3 -m unittest discover -s tests -p "test_browser.py"
 ```
 
-They run first-run setup, add purchases, refunds, and paybacks through the UI, download and restore a backup ZIP, visit every tab in both themes, check phone-width layout, choose several months and All time, total collections, select entries and run bulk actions (including a skipped entry and archiving), verify every Stats number for a known month, check the Fresh Start dialog's choices, confirmation, and phone-width fit while clearing only history, edit a merchant's aliases (including a refused one), create, replace, and turn off the iPhone Shortcut key, and fail on any browser error. Set `SPEND_TRACKER_SCREENSHOTS=<folder>` to save screenshots. Python and Playwright are development tools only and are not needed to run SpendTracker.
+They run first-run setup, add purchases, refunds, and paybacks through the UI, download and restore a backup ZIP, visit every tab in both themes, check phone-width layout, choose several months and All time, total collections, select entries and run bulk actions (including a skipped entry and archiving), verify every Stats number for a known month, check the Fresh Start dialog's choices, confirmation, and phone-width fit while clearing only history, edit a merchant's aliases (including a refused one), create, replace, and turn off the iPhone Shortcut key, set up Automatic Backups and back up now, and fail on any browser error. Set `SPEND_TRACKER_SCREENSHOTS=<folder>` to save screenshots. Python and Playwright are development tools only and are not needed to run SpendTracker.
 
 GitHub Actions (`.github/workflows/tests.yml`) builds SpendTracker and runs every test file on every push and pull request; the Playwright browser tests skip there (no Playwright), so they stay a local, optional tool.
 
 ## Release notes
 
-Current release: **v1.5.3**.
+Current release: **v1.6.0**.
+
+### v1.6.0
+
+- New **File > Automatic Backups...**: save the Download Backup ZIP to a folder on the server every hour, day, or week, keeping the newest few. A backup missed while SpendTracker was stopped is made when it starts. The same dialog is in TaskList and NewsReview.
+- Download Backup and automatic backups share one file name, `spendtracker-backup-YYYYMMDD-HHMMSS.zip`.
 
 ### v1.5.3
 

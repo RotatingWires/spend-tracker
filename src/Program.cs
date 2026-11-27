@@ -402,6 +402,11 @@ api.MapDelete("/shortcut/key", () =>
     return Results.NoContent();
 });
 
+// Automatic backups are plain, like downloads, so any SpendTracker can restore them.
+var autoBackup = new AutoBackup(Path.Combine(dataDir, "auto-backup.json"), Transfer.FilePrefix,
+    (path, cancellationToken) => Task.Run(() => Transfer.CreateArchive(store, path, appVersion), cancellationToken), app.Logger);
+autoBackup.MapEndpoints(api);
+
 api.MapGet("/backup", async (HttpContext context) =>
 {
     var workDirectory = Directory.CreateTempSubdirectory("spend-tracker-download-");
@@ -410,7 +415,7 @@ api.MapGet("/backup", async (HttpContext context) =>
         var path = Path.Combine(workDirectory.FullName, "backup.zip");
         Transfer.CreateArchive(store, path, appVersion);
         context.Response.Headers.CacheControl = "no-store";
-        await Results.File(path, "application/zip", $"spendtracker-backup-{DateTimeOffset.Now:yyyyMMdd-HHmmss}.zip").ExecuteAsync(context);
+        await Results.File(path, "application/zip", AutoBackup.FileName(Transfer.FilePrefix)).ExecuteAsync(context);
     }
     finally
     {
@@ -494,6 +499,7 @@ api.MapPost("/fresh-start", (FreshStartRequest request) =>
 // An unknown API address answers 404 like NewsReview, instead of the page or 405.
 app.MapFallback("/api/{**path}", () => Results.Json(new { error = "Not found" }, statusCode: StatusCodes.Status404NotFound)).RequireAuthorization();
 app.MapFallbackToFile("index.html").RequireAuthorization();
+_ = autoBackup.RunSchedule(app.Lifetime.ApplicationStopping);
 app.Run();
 
 static FileInfo[] RecoveryBackups(string dataDir)

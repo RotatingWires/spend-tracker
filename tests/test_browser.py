@@ -6,6 +6,7 @@ Run: python3 -m unittest tests/test_browser.py   (set SPEND_TRACKER_SCREENSHOTS=
 import os
 from datetime import date
 import re
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -266,6 +267,51 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), 390, "no sideways scrolling at phone width")
         shortcut.locator("button", has_text="OK").click()
         expect(shortcut).not_to_be_visible()
+
+    def test_automatic_backups_dialog(self):
+        api = self.api_client()
+        folder = self.enterContext(tempfile.TemporaryDirectory(prefix="auto-backup-browser-"))
+        self.addCleanup(lambda: api.put("/api/auto-backup", {"enabled": False, "frequency": "daily", "time": "02:00", "day": 0, "folder": "", "keep": 30}))
+        page = self.new_page(viewport={"width": 1280, "height": 900})
+        self.log_in(page)
+
+        # File > Automatic Backups..., after Import/Export...: off to start with, Day only for Every week, Cancel then Save.
+        page.click("#fileMenuButton")
+        page.click("#autoBackupMenuItem")
+        dialog = page.locator("#autoBackupDialog")
+        expect(page.locator("#autoBackupStatus")).to_contain_text("Automatic backups are off")
+        expect(dialog.locator(".dialog-buttons button")).to_have_text(["Back Up Now", "Cancel", "Save"])
+        expect(page.locator("#autoBackupDay")).to_be_hidden()
+        page.locator("#autoBackupFrequency .retro-select").click()
+        page.get_by_role("menuitemradio", name="Every week").click()
+        page.locator("#autoBackupDay .retro-select").click()
+        page.get_by_role("menuitemradio", name="Friday").click()
+        page.check("#autoBackupEnabled")
+        page.click("#autoBackupSave")
+        expect(page.locator("#autoBackupError")).to_contain_text("Enter the folder")
+
+        # Back Up Now saves the settings and makes a backup straight away; Save closes the dialog.
+        page.fill("#autoBackupFolder", folder)
+        page.fill("#autoBackupKeep", "5")
+        page.click("#autoBackupRun")
+        expect(page.locator("#autoBackupStatus")).to_contain_text("Last backup: spendtracker-backup-")
+        expect(page.locator("#autoBackupStatus")).to_contain_text("Next backup:")
+        self.shot(page, "automatic-backups")
+        page.click("#autoBackupSave")
+        expect(dialog).not_to_be_visible()
+        expect(page.locator("#statusLeft")).to_contain_text("Automatic backups saved")
+        saved = api.get("/api/auto-backup")
+        self.assertEqual((saved["frequency"], saved["day"], saved["keep"], saved["folder"]), ("weekly", 5, 5, folder))
+
+        page.set_viewport_size({"width": 390, "height": 760})
+        page.click("#fileMenuButton")
+        page.click("#autoBackupMenuItem")
+        box = dialog.bounding_box()
+        self.assertLessEqual(box["x"] + box["width"], 390)
+        self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), 390, "no sideways scrolling at phone width")
+        self.shot(page, "automatic-backups-phone")
+        page.click("#autoBackupCancel")
+        expect(dialog).not_to_be_visible()
 
     def test_full_workflow_in_both_themes_and_phone_width(self):
         page = self.new_page(viewport={"width": 1280, "height": 900})

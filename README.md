@@ -1,7 +1,7 @@
 > [!WARNING]
 > This project is fully vibecoded, probably inefficient, but it does what I wanted lol
 
-# SpendTracker v1.5.3
+# SpendTracker v1.6.0
 
 A self-hosted personal spending tracker with a Windows 95-style interface, built to replace a spending spreadsheet.
 
@@ -23,7 +23,7 @@ SpendTracker listens on **http://127.0.0.1:8715** unless `--urls` (or `ASPNETCOR
 
 A new database starts with you ("Me") and three payment methods: Cash, Credit Card, and Debit Card. Rename, add, or archive them on the **People** and **Payment Methods** tabs.
 
-All data lives in the `data/` folder next to the project (`data/spendtracker.db`); logs go to `logs/console.log`. Use **File > Import/Export... > Download Backup** regularly. See [Data and backups](MANUAL.md#import-and-export).
+All data lives in the `data/` folder next to the project (`data/spendtracker.db`); logs go to `logs/console.log`. Use **File > Import/Export... > Download Backup** regularly, or **File > Automatic Backups...** to have SpendTracker save one to a folder on the server every hour, day, or week, keeping the newest few. See [Data and backups](MANUAL.md#import-and-export) and [Automatic backups](MANUAL.md#automatic-backups).
 
 An iPhone can add purchases too: **File > iPhone Shortcut...** turns on an endpoint for an Apple Pay automation and a Quick Add Shortcut, which keep entries on the phone until SpendTracker can be reached and never add one twice. Merchant aliases turn names like `BURGER KING #1234` into your merchant. See [iPhone Shortcut](MANUAL.md#iphone-shortcut).
 
@@ -36,7 +36,7 @@ SpendTracker holds personal financial data. Recommended deployment:
 - keep the default loopback address, or use LAN, VPN, or a private reverse proxy
 - use HTTPS across untrusted networks
 - firewall the port to the devices that need it
-- keep `data/`, downloaded backups, and CSV exports private
+- keep `data/`, downloaded and automatic backups, and CSV exports private
 
 The quickstart uses plain HTTP on loopback. HTTP does not encrypt passwords, session cookies, or spending data in transit. For LAN access, start it with `dotnet run --urls "http://0.0.0.0:8715"` and connect using the server's actual address; use HTTPS across untrusted networks.
 
