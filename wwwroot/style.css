@@ -763,9 +763,20 @@ button.calendar-day:active {
 .shortcut-key-row { display: flex; gap: 6px; }
 .shortcut-key-row .retro-input { flex: 1; min-width: 0; font-family: monospace; }
 .shortcut-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.form-grid > [hidden] { display: none; }
-.form-grid #autoBackupKeep { width: 7em; }
-/* Win95 combo boxes: a sunken field like the text boxes around them, with a raised arrow button that presses in. */
+/* Automatic Backups: the same layout and size as TaskList's and NewsReview's. */
+.auto-backup-dialog { width: min(520px, calc(100vw - 24px)); }
+.auto-backup-body { display: grid; gap: 7px; }
+.dialog-body.auto-backup-body p { margin: 0; }
+.auto-backup-check { display: flex; align-items: center; gap: 6px; }
+.auto-backup-schedule { display: flex; flex-wrap: wrap; gap: 10px; }
+.auto-backup-schedule > div { display: grid; gap: 4px; flex: 1 1 140px; min-width: 0; }
+.auto-backup-schedule > div[hidden] { display: none; }
+.auto-backup-schedule .inline-select-menu { min-width: 0; }
+.auto-backup-body .retro-input { min-height: 34px; }
+.auto-backup-note { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.auto-backup-status { margin-top: 4px; font-weight: 700; white-space: pre-line; overflow-wrap: anywhere; }
+.auto-backup-error { color: var(--error); font-weight: 700; }
+.auto-backup-error:empty { display: none; }
 #autoBackupDialog .retro-select {
   padding: 2px 2px 2px 7px;
   align-items: stretch;
@@ -782,7 +793,7 @@ button.calendar-day:active {
   align-items: center;
   justify-content: center;
   width: 22px;
-  min-height: 20px;
+  min-height: 26px;
   background: var(--face);
   border-top: 2px solid var(--light-edge);
   border-left: 2px solid var(--light-edge);
@@ -796,7 +807,6 @@ button.calendar-day:active {
   border-right-color: var(--light-edge);
   border-bottom-color: var(--light-edge);
 }
-.auto-backup-status { margin-top: 10px; font-weight: 700; overflow-wrap: anywhere; }
 .aliases-body { display: grid; gap: 6px; }
 .aliases-body p { margin: 0; line-height: 1.5; }
 .aliases-body textarea { width: 100%; resize: vertical; }

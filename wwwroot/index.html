@@ -387,26 +387,32 @@
     </form>
   </dialog>
 
-  <dialog id="autoBackupDialog" class="retro-dialog transfer-dialog" aria-labelledby="autoBackupTitle">
+  <dialog id="autoBackupDialog" class="retro-dialog auto-backup-dialog" aria-labelledby="autoBackupTitle">
     <form method="dialog" class="dialog-window" id="autoBackupForm">
       <div class="dialog-title" id="autoBackupTitle">Automatic Backups</div>
-      <div class="dialog-body">
-        <label class="control-row auto-backup-on"><input type="checkbox" id="autoBackupEnabled" class="retro-check"> Save a backup automatically</label>
-        <div class="form-grid">
-          <span class="form-label" id="autoBackupFrequencyLabel">Frequency</span>
-          <div id="autoBackupFrequency" aria-labelledby="autoBackupFrequencyLabel"></div>
-          <span class="form-label" id="autoBackupDayLabel">Day</span>
-          <div id="autoBackupDay" aria-labelledby="autoBackupDayLabel"></div>
-          <label for="autoBackupTime" id="autoBackupTimeLabel">Time</label>
-          <div><input id="autoBackupTime" class="retro-input" type="time" required></div>
-          <label for="autoBackupFolder">Folder on the server</label>
-          <div><input id="autoBackupFolder" class="retro-input" type="text" maxlength="1000" autocomplete="off" spellcheck="false" placeholder="D:\Backups\SpendTracker"></div>
-          <label for="autoBackupKeep">Backups to keep</label>
-          <div><input id="autoBackupKeep" class="retro-input" type="number" min="0" max="1000" step="1" required> <span class="form-hint">0 keeps all</span></div>
+      <div class="dialog-body auto-backup-body">
+        <label class="auto-backup-check"><input type="checkbox" id="autoBackupEnabled" class="retro-check"> Save a backup automatically</label>
+        <div class="auto-backup-schedule">
+          <div>
+            <span id="autoBackupFrequencyLabel">Frequency</span>
+            <div id="autoBackupFrequency" aria-labelledby="autoBackupFrequencyLabel"></div>
+          </div>
+          <div id="autoBackupDayField">
+            <span id="autoBackupDayLabel">Day</span>
+            <div id="autoBackupDay" aria-labelledby="autoBackupDayLabel"></div>
+          </div>
+          <div>
+            <label for="autoBackupTime" id="autoBackupTimeLabel">Time</label>
+            <input id="autoBackupTime" class="retro-input" type="time" required>
+          </div>
         </div>
+        <label for="autoBackupFolder">Folder on the server</label>
+        <input id="autoBackupFolder" class="retro-input" type="text" maxlength="1000" autocomplete="off" spellcheck="false" placeholder="D:\Backups\SpendTracker">
+        <label for="autoBackupKeep">Backups to keep (0 keeps all)</label>
+        <input id="autoBackupKeep" class="retro-input" type="number" min="0" max="1000" step="1" required>
+        <p class="auto-backup-note">Each backup is the same ZIP as Download Backup, named spendtracker-backup-YYYYMMDD-HHMMSS.zip, with a plain database any SpendTracker can restore, so keep the folder private. The folder is on the computer running SpendTracker; a network share works when SpendTracker's account can write to it. Times use the server's clock<span id="autoBackupTimeZone"></span>. Only the newest backups are kept: older files with that name pattern are deleted, and other files in the folder are left alone. A backup missed while SpendTracker was stopped is made when it starts again.</p>
         <p id="autoBackupStatus" class="auto-backup-status" aria-live="polite"></p>
-        <p id="autoBackupError" class="form-error" role="alert"></p>
-        <p class="form-hint">Each backup is the same ZIP as Download Backup, named spendtracker-backup-YYYYMMDD-HHMMSS.zip, with a plain database any SpendTracker can restore, so keep the folder private. The folder is on the computer running SpendTracker; a network share works when SpendTracker's account can write to it. Times use the server's clock<span id="autoBackupTimeZone"></span>. Only the newest backups are kept: older files with that name pattern are deleted, and other files in the folder are left alone. A backup missed while SpendTracker was stopped is made when it starts again.</p>
+        <p id="autoBackupError" class="auto-backup-error" role="alert"></p>
       </div>
       <div class="dialog-buttons"><button type="button" id="autoBackupRun">Back Up Now</button><span class="spacer"></span><button type="button" id="autoBackupCancel" data-close="autoBackupDialog">Cancel</button><button type="submit" id="autoBackupSave">Save</button></div>
     </form>

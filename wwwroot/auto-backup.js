@@ -15,7 +15,7 @@ day.setOptions(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'
 let busy = false;
 
 function showFrequency(value) {
-  $('#autoBackupDayLabel').hidden = $('#autoBackupDay').hidden = value !== 'weekly';
+  $('#autoBackupDayField').hidden = value !== 'weekly';
   $('#autoBackupTimeLabel').textContent = value === 'hourly' ? 'Time (only the minutes are used)' : 'Time';
 }
 
@@ -31,7 +31,7 @@ function showState(state) {
   statusLine.textContent = [
     state.lastSuccessAt ? `Last backup: ${state.lastFile}, ${formatDateTime(state.lastSuccessAt)}.` : 'No automatic backup has been saved yet.',
     state.nextRunAt ? `Next backup: ${formatDateTime(state.nextRunAt)}.` : 'Automatic backups are off.'
-  ].join(' ');
+  ].join('\n');
   errorLine.textContent = state.lastError ?? '';
 }
 
