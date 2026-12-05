@@ -748,14 +748,14 @@ All endpoints are under `/api`, use JSON, and require a session except `auth/sta
 | `POST /api/shortcut/key` | make a new Shortcut key, replacing any earlier one; returns `key` (shown only here) and `keyCreatedAt` |
 | `DELETE /api/shortcut/key` | turn the Shortcut off by deleting its key |
 | `POST /api/shortcut/entries` | the Shortcut's queue (see [What the Shortcut sends](#what-the-shortcut-sends)) with `Authorization: Bearer <key>` and no session; returns `saved`, `duplicates`, `rejected` (`[{ entry, id, error }]`), and `message`, or 401 with `{ error }` for a missing or wrong key |
-| `GET /api/history?limit=&beforeId=` | newest-first history page (`limit` 1–500, default 200) and `hasMore` |
+| `GET /api/history?limit=&beforeId=` | newest-first history page (`limit` 1–500, default 200): `entries` (`[{ id, at, action, entity, entityId, before, after }]`, where `before`/`after` are the record before and after the change, or `null`) and `hasMore`; pass the last entry's `id` as `beforeId` for the next page |
 | `GET /api/backup` | download a backup ZIP |
 | `GET /api/auto-backup` | the automatic backup settings and last result: `enabled`, `frequency` (`hourly`, `daily`, or `weekly`), `time` (`HH:MM`), `day` (0 Sunday to 6 Saturday), `folder`, `keep`, `lastAttemptAt`, `lastSuccessAt`, `lastFile`, `lastError`, `nextRunAt` (null while off), and the server's `timeZone` |
 | `PUT /api/auto-backup` | `{ enabled, frequency, time, day, folder, keep }`, all required, `keep` 0 to 1000; checks the folder is a full path the server can write to, saves, and returns the same object as GET |
 | `POST /api/auto-backup/run` | make a backup in the saved folder now; returns the same object as GET, or 500 with `{ error }` when it cannot be saved |
-| `POST /api/restore` | restore a backup ZIP (raw body with `Content-Type: application/zip`, up to 256 MiB) |
-| `GET /api/fresh-start` | what Fresh start could clear: `archivedEntries` (removable), `allArchivedEntries`, `entries`, `unusedLabels`, `historyEntries`, `recoveryBackups`, `recoveryBackupBytes`, `databaseBytes` |
-| `POST /api/fresh-start` | `{ confirmation: "RESET SELECTED", selections }`, where `selections` maps any of `archivedEntries`, `allEntries`, `unusedLabels`, `history`, `recoveryBackups` to true or false, at least one true; clears them, compacts the database, and returns `removedEntries`, `keptArchivedEntries`, `removedLabels`, `removedHistory`, `removedBackups`, `freedBytes`, `compacted`, and `warning` (null unless compaction or a backup deletion failed) |
+| `POST /api/restore` | restore a backup ZIP (raw body with `Content-Type: application/zip`, up to 256 MiB); returns `transactions` (how many were restored) and `recoveryFile` (the copy of the old data saved in `data/backups/`) |
+| `GET /api/fresh-start` | what Fresh start could clear: `archivedEntries` (removable), `allArchivedEntries`, `entries`, `unusedLabels`, `allLabels`, `historyEntries`, `recoveryBackups`, `recoveryBackupBytes`, `databaseBytes` |
+| `POST /api/fresh-start` | `{ confirmation: "RESET SELECTED", selections }`, where `selections` maps any of `archivedEntries`, `allEntries`, `unusedLabels`, `allLabels` (only together with `allEntries`), `history`, `recoveryBackups` to true or false, at least one true; clears them, compacts the database, and returns `removedEntries`, `keptArchivedEntries`, `removedLabels`, `removedHistory`, `removedBackups`, `freedBytes`, `compacted`, and `warning` (null unless compaction or a backup deletion failed) |
 
 A transaction body is:
 
@@ -780,6 +780,642 @@ A transaction body is:
 `merchantId` is a merchant from `/api/merchants`, or `null` for none, like `paymentMethodId`; merchant names are not accepted here. `archived` is optional; leaving it out keeps the current value (new entries start unarchived). Merchants in the snapshot include `aliases`, sorted. Saved transactions also include `id`, `merchant` (the merchant's current name, or `""`), `numbers` (`[{ "scope": "person", "scopeId": 2, "number": 3 }, ...]`), `createdAt`, and `updatedAt`. There is no bulk endpoint; the app's bulk actions call `PUT` or `DELETE` once per entry.
 
 Amounts are integer cents. Dates are `YYYY-MM-DD` calendar dates with no time zone. Purchases send `personId: null` and their `shares` (each share may set `"gift": true` for anyone but you; leaving it out means false); refunds and paybacks send `shares: []`, a `personId` (whose share is refunded, or who paid you back), and for refunds a `linkedId`. Only purchases may have `tagIds` and `collectionIds`; leaving either out means none. Limits: names 60 characters, merchant 120 (also for merchant names under Manage), description 500, note 2000, amount $0.01–$10,000,000.00.
+
+### Examples
+
+These use `curl` against the default address, with a cookie jar file that holds the sign-in cookie between commands. Set these once in the shell:
+
+```bash
+ST=http://127.0.0.1:8715
+JAR=spendtracker.cookies
+```
+
+Responses below are real ones from a test server, pretty-printed (a few long ones shortened where marked), with the HTTP status first where it is not 200. Times, IDs and keys will differ on your server.
+
+#### Signing in
+
+Check whether SpendTracker has a password yet:
+
+```bash
+curl -s $ST/api/auth/status
+```
+
+```json
+{
+  "version": "1.6.2",
+  "configured": false,
+  "authenticated": false
+}
+```
+
+Create the password with the setup token printed in the server console. `-c` saves the cookie:
+
+```bash
+curl -s -c $JAR -X POST $ST/api/auth/setup \
+  -H 'Content-Type: application/json' \
+  -d '{"setupToken":"3ED1-842C-363E-8D25","password":"correct horse battery","confirmPassword":"correct horse battery"}'
+```
+
+```json
+{
+  "authenticated": true
+}
+```
+
+Sign in later:
+
+```bash
+curl -s -c $JAR -X POST $ST/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"password":"correct horse battery"}'
+```
+
+```json
+{
+  "authenticated": true
+}
+```
+
+Sign out (returns `204 No Content`):
+
+```bash
+curl -s -b $JAR -c $JAR -X POST $ST/api/auth/logout
+```
+
+#### Snapshot
+
+Everything at once. A new database starts with three payment methods and you (`isSelf: true`):
+
+```bash
+curl -s -b $JAR $ST/api/snapshot
+```
+
+```json
+{
+  "version": "1.6.2",
+  "paymentMethods": [
+    {
+      "id": 1,
+      "name": "Cash",
+      "archived": false,
+      "createdAt": "2026-12-05T01:21:37.9105751+00:00"
+    },
+    {
+      "id": 2,
+      "name": "Credit Card",
+      "archived": false,
+      "createdAt": "2026-12-05T01:21:37.9105751+00:00"
+    },
+    {
+      "id": 3,
+      "name": "Debit Card",
+      "archived": false,
+      "createdAt": "2026-12-05T01:21:37.9105751+00:00"
+    }
+  ],
+  "people": [
+    {
+      "id": 1,
+      "name": "Me",
+      "isSelf": true,
+      "archived": false,
+      "createdAt": "2026-12-05T01:21:37.9105751+00:00"
+    }
+  ],
+  "tags": [],
+  "merchants": [],
+  "collections": [],
+  "transactions": []
+}
+```
+
+#### Payment methods, people, tags, collections and merchants
+
+All five work the same way. Add one:
+
+```bash
+curl -s -b $JAR -X POST $ST/api/people \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Sam"}'
+```
+
+```json
+{
+  "id": 2,
+  "name": "Sam",
+  "isSelf": false,
+  "archived": false,
+  "createdAt": "2026-12-05T01:21:59.8167024+00:00"
+}
+```
+
+The same request to `/api/payment-methods`, `/api/tags` or `/api/collections` returns `{ id, name, archived, createdAt }`; `/api/merchants` also returns `aliases`:
+
+```bash
+curl -s -b $JAR -X POST $ST/api/merchants \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Burger King"}'
+```
+
+```json
+{
+  "id": 1,
+  "name": "Burger King",
+  "archived": false,
+  "createdAt": "2026-12-05T01:21:59.8545775+00:00",
+  "aliases": []
+}
+```
+
+Rename one, or archive it, with PATCH. Fields left out keep their values:
+
+```bash
+curl -s -b $JAR -X PATCH $ST/api/tags/1 \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Food & drink"}'
+
+curl -s -b $JAR -X PATCH $ST/api/payment-methods/4 \
+  -H 'Content-Type: application/json' \
+  -d '{"archived":true}'
+```
+
+```json
+{
+  "id": 4,
+  "name": "Visa",
+  "archived": true,
+  "createdAt": "2026-12-05T01:21:59.8018332+00:00"
+}
+```
+
+Delete one that nothing uses (returns `204 No Content`):
+
+```bash
+curl -s -b $JAR -X DELETE $ST/api/people/3
+```
+
+A payment method, person or merchant that entries still use is refused:
+
+```bash
+curl -s -b $JAR -X DELETE $ST/api/payment-methods/2
+```
+
+```
+400 Bad Request
+
+{
+  "error": "Credit Card is used by 2 transactions. Archive it instead to hide it from new entries."
+}
+```
+
+Set a merchant's aliases (the full list each time; `[]` removes them all). The reply lists them sorted:
+
+```bash
+curl -s -b $JAR -X PUT $ST/api/merchants/1/aliases \
+  -H 'Content-Type: application/json' \
+  -d '{"aliases":["BURGER KING #1234","BK"]}'
+```
+
+```json
+{
+  "id": 1,
+  "name": "Burger King",
+  "archived": false,
+  "createdAt": "2026-12-05T01:21:59.8545775+00:00",
+  "aliases": [
+    "BK",
+    "BURGER KING #1234"
+  ]
+}
+```
+
+Unknown fields are refused:
+
+```bash
+curl -s -b $JAR -X POST $ST/api/tags \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Food","colour":"red"}'
+```
+
+```
+400 Bad Request
+
+{
+  "error": "The request was not understood: The JSON property 'colour' could not be mapped to any .NET member contained in type 'NameRequest'."
+}
+```
+
+#### Transactions
+
+A $24.50 lunch on the credit card, split evenly between you (person 1) and Sam (person 2), tagged and added to a collection:
+
+```bash
+curl -s -b $JAR -X POST $ST/api/transactions \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "kind": "Purchase",
+    "date": "2026-12-01",
+    "amountCents": 2450,
+    "paymentMethodId": 2,
+    "personId": null,
+    "linkedId": null,
+    "merchantId": 1,
+    "description": "Lunch",
+    "note": "",
+    "tagIds": [1],
+    "collectionIds": [1],
+    "shares": [{"personId": 1, "amountCents": 1225}, {"personId": 2, "amountCents": 1225}]
+  }'
+```
+
+```
+201 Created
+Location: /api/transactions/1
+
+{
+  "id": 1,
+  "kind": "Purchase",
+  "date": "2026-12-01",
+  "amountCents": 2450,
+  "paymentMethodId": 2,
+  "personId": null,
+  "linkedId": null,
+  "merchantId": 1,
+  "merchant": "Burger King",
+  "description": "Lunch",
+  "note": "",
+  "archived": false,
+  "tagIds": [
+    1
+  ],
+  "collectionIds": [
+    1
+  ],
+  "shares": [
+    {
+      "personId": 1,
+      "amountCents": 1225,
+      "gift": false
+    },
+    {
+      "personId": 2,
+      "amountCents": 1225,
+      "gift": false
+    }
+  ],
+  "numbers": [
+    { "scope": "collection", "scopeId": 1, "number": 1 },
+    { "scope": "merchant", "scopeId": 1, "number": 1 },
+    { "scope": "method", "scopeId": 2, "number": 1 },
+    { "scope": "person", "scopeId": 1, "number": 1 },
+    { "scope": "person", "scopeId": 2, "number": 1 },
+    { "scope": "tag", "scopeId": 1, "number": 1 }
+  ],
+  "createdAt": "2026-12-05T01:22:09.5649456+00:00",
+  "updatedAt": null
+}
+```
+
+Sam pays back their half in cash. A payback has no shares, and `personId` is who paid:
+
+```bash
+curl -s -b $JAR -X POST $ST/api/transactions \
+  -H 'Content-Type: application/json' \
+  -d '{"kind":"Payback","date":"2026-12-03","amountCents":1225,"paymentMethodId":1,"personId":2,"linkedId":null,"merchantId":null,"description":"Lunch","note":"Venmo","shares":[]}'
+```
+
+```
+201 Created
+Location: /api/transactions/2
+
+{
+  "id": 2,
+  "kind": "Payback",
+  "date": "2026-12-03",
+  "amountCents": 1225,
+  "paymentMethodId": 1,
+  "personId": 2,
+  "linkedId": null,
+  "merchantId": null,
+  "merchant": "",
+  "description": "Lunch",
+  "note": "Venmo",
+  "archived": false,
+  "tagIds": [],
+  "collectionIds": [],
+  "shares": [],
+  "numbers": [
+    { "scope": "method", "scopeId": 1, "number": 1 },
+    { "scope": "person", "scopeId": 2, "number": 2 }
+  ],
+  "createdAt": "2026-12-05T01:22:09.5827862+00:00",
+  "updatedAt": null
+}
+```
+
+A $3.00 refund on your share of purchase 1. `linkedId` is the purchase and `personId` whose share it refunds:
+
+```bash
+curl -s -b $JAR -X POST $ST/api/transactions \
+  -H 'Content-Type: application/json' \
+  -d '{"kind":"Refund","date":"2026-12-02","amountCents":300,"paymentMethodId":2,"personId":1,"linkedId":1,"merchantId":1,"description":"Wrong order","note":"","shares":[]}'
+```
+
+The reply is the saved refund, in the same form as above, with `"kind": "Refund"` and `"linkedId": 1`.
+
+Replace an entry with PUT. Send every field; this one changes the note and archives it:
+
+```bash
+curl -s -b $JAR -X PUT $ST/api/transactions/2 \
+  -H 'Content-Type: application/json' \
+  -d '{"kind":"Payback","date":"2026-12-03","amountCents":1225,"paymentMethodId":1,"personId":2,"linkedId":null,"merchantId":null,"description":"Lunch","note":"Paid in cash","shares":[],"archived":true}'
+```
+
+The reply is the saved entry with `"note": "Paid in cash"`, `"archived": true` and `updatedAt` set.
+
+Delete an entry (returns `204 No Content`):
+
+```bash
+curl -s -b $JAR -X DELETE $ST/api/transactions/2
+```
+
+An amount outside the limits:
+
+```
+400 Bad Request
+
+{
+  "error": "Amount must be between $0.01 and $10,000,000.00."
+}
+```
+
+#### iPhone Shortcut
+
+See whether the Shortcut is on:
+
+```bash
+curl -s -b $JAR $ST/api/shortcut
+```
+
+```json
+{
+  "keyCreatedAt": null
+}
+```
+
+Make a key. This is the only time it is shown:
+
+```bash
+curl -s -b $JAR -X POST $ST/api/shortcut/key
+```
+
+```json
+{
+  "key": "stk_VGZLVLCWcSwmBB-YhhyU9pOYg2Dk5ca4L7ue_-EjIqs",
+  "keyCreatedAt": "2026-12-05T01:22:30.8004292+00:00"
+}
+```
+
+Send a queue the way the Shortcut does, with the key and no cookie. Here the second entry has a bad amount:
+
+```bash
+KEY=stk_VGZLVLCWcSwmBB-YhhyU9pOYg2Dk5ca4L7ue_-EjIqs
+cat > queue.json <<'EOF'
+{"id":"a1b2c3d4-0001","date":"2026-12-04","amount":"$8.75","paymentMethod":"Credit Card","merchant":"BURGER KING #1234","description":"Fries"}
+{"id":"a1b2c3d4-0002","date":"2026-12-04","amount":12.345,"paymentMethod":"Credit Card","merchant":"Wawa"}
+EOF
+
+curl -s -X POST $ST/api/shortcut/entries \
+  -H "Authorization: Bearer $KEY" \
+  -H 'Content-Type: application/json' \
+  --data-binary @queue.json
+```
+
+```json
+{
+  "saved": 1,
+  "duplicates": 0,
+  "rejected": [
+    {
+      "entry": 2,
+      "id": "a1b2c3d4-0002",
+      "error": "Wawa, 12.345, 2026-12-04: amount 12.345 is not a dollar amount like 12.34."
+    }
+  ],
+  "message": "Saved 1 entry. Not saved, add it by hand: Wawa, 12.345, 2026-12-04: amount 12.345 is not a dollar amount like 12.34."
+}
+```
+
+Sending the same queue again counts the first entry as a duplicate: `"saved": 0, "duplicates": 1`. With a missing or wrong key:
+
+```
+401 Unauthorized
+
+{
+  "error": "The Shortcut key is missing or wrong. Create one in SpendTracker under File > iPhone Shortcut... and paste it into the Shortcut."
+}
+```
+
+Turn the Shortcut off (returns `204 No Content`):
+
+```bash
+curl -s -b $JAR -X DELETE $ST/api/shortcut/key
+```
+
+#### History
+
+The newest two history entries:
+
+```bash
+curl -s -b $JAR "$ST/api/history?limit=2"
+```
+
+```json
+{
+  "entries": [
+    {
+      "id": 16,
+      "at": "2026-12-05T01:22:34.8108318+00:00",
+      "action": "Created",
+      "entity": "Transaction",
+      "entityId": 4,
+      "before": null,
+      "after": {
+        "id": 4,
+        "kind": "Purchase",
+        "date": "2026-12-04",
+        "amountCents": 875,
+        "...": "the whole transaction, as returned by POST /api/transactions"
+      }
+    },
+    {
+      "id": 15,
+      "at": "2026-12-05T01:22:22.8008068+00:00",
+      "action": "Deleted",
+      "entity": "Transaction",
+      "entityId": 2,
+      "before": {
+        "id": 2,
+        "kind": "Payback",
+        "...": "the whole transaction as it was before it was deleted"
+      },
+      "after": null
+    }
+  ],
+  "hasMore": true
+}
+```
+
+The next page starts below the last `id` shown:
+
+```bash
+curl -s -b $JAR "$ST/api/history?limit=2&beforeId=15"
+```
+
+#### Backups and Fresh Start
+
+Download a backup. `-OJ` saves it under the filename the server sends, such as `spendtracker-backup-20261204-202257.zip`:
+
+```bash
+curl -s -b $JAR -OJ $ST/api/backup
+```
+
+Restore it, replacing everything now on the server:
+
+```bash
+curl -s -b $JAR -X POST $ST/api/restore \
+  -H 'Content-Type: application/zip' \
+  --data-binary @spendtracker-backup-20261204-202257.zip
+```
+
+```json
+{
+  "transactions": 3,
+  "recoveryFile": "before-restore-20261205-012257-ec988512.zip"
+}
+```
+
+A file that is not a SpendTracker backup:
+
+```
+400 Bad Request
+
+{
+  "error": "This file is not a valid SpendTracker backup ZIP, or it is damaged."
+}
+```
+
+Read the Automatic Backups settings:
+
+```bash
+curl -s -b $JAR $ST/api/auto-backup
+```
+
+```json
+{
+  "enabled": false,
+  "frequency": "daily",
+  "time": "02:00",
+  "day": 0,
+  "folder": "",
+  "keep": 30,
+  "lastAttemptAt": null,
+  "lastSuccessAt": null,
+  "lastFile": null,
+  "lastError": null,
+  "nextRunAt": null,
+  "timeZone": "Eastern Standard Time"
+}
+```
+
+Back up every Sunday at 2:00 and keep the newest 8. Send all six fields:
+
+```bash
+curl -s -b $JAR -X PUT $ST/api/auto-backup \
+  -H 'Content-Type: application/json' \
+  -d '{"enabled":true,"frequency":"weekly","time":"02:00","day":0,"folder":"/srv/backups/spendtracker","keep":8}'
+```
+
+```json
+{
+  "enabled": true,
+  "frequency": "weekly",
+  "time": "02:00",
+  "day": 0,
+  "folder": "/srv/backups/spendtracker",
+  "keep": 8,
+  "lastAttemptAt": null,
+  "lastSuccessAt": null,
+  "lastFile": null,
+  "lastError": null,
+  "nextRunAt": "2026-12-06T02:00:00-05:00",
+  "timeZone": "Eastern Standard Time"
+}
+```
+
+Back up now:
+
+```bash
+curl -s -b $JAR -X POST $ST/api/auto-backup/run
+```
+
+```json
+{
+  "enabled": true,
+  "frequency": "weekly",
+  "time": "02:00",
+  "day": 0,
+  "folder": "/srv/backups/spendtracker",
+  "keep": 8,
+  "lastAttemptAt": "2026-12-04T20:23:01.0728505-05:00",
+  "lastSuccessAt": "2026-12-04T20:23:01.0728505-05:00",
+  "lastFile": "spendtracker-backup-20261204-202301.zip",
+  "lastError": null,
+  "nextRunAt": "2026-12-06T02:00:00-05:00",
+  "timeZone": "Eastern Standard Time"
+}
+```
+
+See what Fresh Start could clear:
+
+```bash
+curl -s -b $JAR $ST/api/fresh-start
+```
+
+```json
+{
+  "archivedEntries": 0,
+  "allArchivedEntries": 0,
+  "entries": 3,
+  "unusedLabels": 3,
+  "allLabels": 8,
+  "historyEntries": 17,
+  "recoveryBackups": 1,
+  "recoveryBackupBytes": 5714,
+  "databaseBytes": 163840
+}
+```
+
+Clear unused labels and the history:
+
+```bash
+curl -s -b $JAR -X POST $ST/api/fresh-start \
+  -H 'Content-Type: application/json' \
+  -d '{"confirmation":"RESET SELECTED","selections":{"unusedLabels":true,"history":true}}'
+```
+
+```json
+{
+  "removedEntries": 0,
+  "keptArchivedEntries": 0,
+  "removedLabels": 3,
+  "removedHistory": 17,
+  "removedBackups": 0,
+  "freedBytes": 8192,
+  "compacted": true,
+  "warning": null
+}
+```
 
 ## Security and privacy
 
